@@ -506,6 +506,87 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
         }
 
         [Test]
+        public async Task season_search_for_anime_should_skip_per_episode_search_when_season_search_has_results()
+        {
+            WithEpisodes();
+            _xemSeries.SeriesType = SeriesTypes.Anime;
+            _xemEpisodes.ForEach(e => e.EpisodeFileId = 0);
+
+            var seasonNumber = 1;
+            var allCriteria = WatchForSearchCriteria();
+
+            // Make the season search return results so per-episode search is skipped
+            var fakeDecision = new DownloadDecision(new Parser.Model.RemoteEpisode
+            {
+                Release = new Parser.Model.ReleaseInfo { Guid = "test-guid-1" }
+            });
+
+            Mocker.GetMock<IMakeDownloadDecision>()
+                .Setup(s => s.GetSearchDecision(It.IsAny<List<Parser.Model.ReleaseInfo>>(), It.IsAny<AnimeSeasonSearchCriteria>()))
+                .Returns(new List<DownloadDecision> { fakeDecision });
+
+            await Subject.SeasonSearch(_xemSeries.Id, seasonNumber, true, false, true, false);
+
+            var episodeCriteria = allCriteria.OfType<AnimeEpisodeSearchCriteria>().ToList();
+            var seasonCriteria = allCriteria.OfType<AnimeSeasonSearchCriteria>().ToList();
+
+            seasonCriteria.Count.Should().BeGreaterThan(0);
+            episodeCriteria.Count.Should().Be(0);
+        }
+
+        [Test]
+        public async Task season_search_for_anime_should_fallback_to_per_episode_search_when_season_search_has_no_results()
+        {
+            WithEpisodes();
+            _xemSeries.SeriesType = SeriesTypes.Anime;
+            _xemEpisodes.ForEach(e => e.EpisodeFileId = 0);
+
+            var seasonNumber = 1;
+            var allCriteria = WatchForSearchCriteria();
+
+            await Subject.SeasonSearch(_xemSeries.Id, seasonNumber, true, false, true, false);
+
+            var episodeCriteria = allCriteria.OfType<AnimeEpisodeSearchCriteria>().ToList();
+            var seasonCriteria = allCriteria.OfType<AnimeSeasonSearchCriteria>().ToList();
+
+            seasonCriteria.Count.Should().BeGreaterThan(0);
+            episodeCriteria.Count.Should().Be(_xemEpisodes.Count(e => e.SeasonNumber == seasonNumber));
+        }
+
+        [Test]
+        public async Task season_search_for_anime_interactive_should_always_search_per_episode()
+        {
+            WithEpisodes();
+            _xemSeries.SeriesType = SeriesTypes.Anime;
+            _xemEpisodes.ForEach(e => e.EpisodeFileId = 0);
+
+            Mocker.GetMock<IIndexerFactory>()
+                  .Setup(s => s.InteractiveSearchEnabled())
+                  .Returns(new List<IIndexer> { _mockIndexer.Object });
+
+            var seasonNumber = 1;
+            var allCriteria = WatchForSearchCriteria();
+
+            // Make the season search return results
+            var fakeDecision = new DownloadDecision(new Parser.Model.RemoteEpisode
+            {
+                Release = new Parser.Model.ReleaseInfo { Guid = "test-guid-2" }
+            });
+
+            Mocker.GetMock<IMakeDownloadDecision>()
+                .Setup(s => s.GetSearchDecision(It.IsAny<List<Parser.Model.ReleaseInfo>>(), It.IsAny<AnimeSeasonSearchCriteria>()))
+                .Returns(new List<DownloadDecision> { fakeDecision });
+
+            await Subject.SeasonSearch(_xemSeries.Id, seasonNumber, false, false, true, true);
+
+            var episodeCriteria = allCriteria.OfType<AnimeEpisodeSearchCriteria>().ToList();
+            var seasonCriteria = allCriteria.OfType<AnimeSeasonSearchCriteria>().ToList();
+
+            seasonCriteria.Count.Should().BeGreaterThan(0);
+            episodeCriteria.Count.Should().Be(_xemEpisodes.Count(e => e.SeasonNumber == seasonNumber));
+        }
+
+        [Test]
         public async Task season_search_for_daily_should_search_multiple_years()
         {
             WithEpisode(1, 1, null, null, "2005-12-30");

@@ -421,9 +421,25 @@ namespace NzbDrone.Core.IndexerSearch
                 downloadDecisions.AddRange(decisions);
             }
 
-            foreach (var episode in episodesToSearch)
+            // For interactive searches, always include per-episode results so the user
+            // can browse all available releases. For automatic searches, only fall back
+            // to per-episode search if the season search returned no results at all,
+            // which handles shows that don't have season packs available.
+            if (interactiveSearch || !downloadDecisions.Any())
             {
-                downloadDecisions.AddRange(await SearchAnime(series, episode, monitoredOnly, userInvokedSearch, interactiveSearch, true));
+                if (!interactiveSearch && !downloadDecisions.Any())
+                {
+                    _logger.Debug("No results from anime season search for {0}, falling back to per-episode search", series.Title);
+                }
+
+                foreach (var episode in episodesToSearch)
+                {
+                    downloadDecisions.AddRange(await SearchAnime(series, episode, monitoredOnly, userInvokedSearch, interactiveSearch, true));
+                }
+            }
+            else
+            {
+                _logger.Debug("Skipping per-episode search for {0}, season search returned results", series.Title);
             }
 
             return DeDupeDecisions(downloadDecisions);
